@@ -1,0 +1,5 @@
+.env
+dist/
+node_modules/
+id-cache.json
+allocine_export.csv
