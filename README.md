@@ -3,7 +3,7 @@
 > [!WARNING]
 > **EXCLUSIVELY VIBE CODED and not reviewed**
 > 
-> This codebase was created and maintained entirely by AI Pair-Programming agents based on "vibes" and direct user feedback. Code structure, configurations, and API interactions have not been reviewed or audit-checked by a human engineer. Proceed with appropriate vibes.
+> This codebase was created and maintained entirely by AI
 
 ---
 
