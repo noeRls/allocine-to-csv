@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 
 export interface AllocineMovie {
   id: string; // GraphQL ID
@@ -41,14 +39,14 @@ export interface AllocineSeries {
 export class AllocineClient {
   private graphToken: string;
 
-  constructor(cookiePath: string) {
-    if (!fs.existsSync(cookiePath)) {
-      throw new Error(`Cookie file not found at ${cookiePath}`);
+  constructor() {
+    const cookieStr = process.env.ALLOCINE_COOKIE;
+    if (!cookieStr) {
+      throw new Error('ALLOCINE_COOKIE environment variable is missing');
     }
-    const cookieStr = fs.readFileSync(cookiePath, 'utf8').trim();
     const match = /GraphToken=([^;]+)/.exec(cookieStr);
     if (!match) {
-      throw new Error('Could not find GraphToken cookie in cookie.txt');
+      throw new Error('Could not find GraphToken cookie in ALLOCINE_COOKIE environment variable');
     }
     this.graphToken = match[1];
   }

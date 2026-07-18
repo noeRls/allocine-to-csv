@@ -9,7 +9,6 @@ dotenv.config();
 
 async function main() {
   const workspaceDir = process.cwd();
-  const cookiePath = path.join(workspaceDir, 'cookie.txt');
   const outputPath = path.join(workspaceDir, 'allocine_export.csv');
 
   console.log('==================================================');
@@ -18,7 +17,7 @@ async function main() {
 
   try {
     // 1. Initialize Clients
-    const allocine = new AllocineClient(cookiePath);
+    const allocine = new AllocineClient();
     const resolver = new IdResolver(workspaceDir);
 
     // 2. Fetch Data from Allocine GraphQL
@@ -61,7 +60,6 @@ async function main() {
       const resolved = await resolver.resolve(m.internalId, m.title, m.year, false, m.imdb);
       csvRows.push({
         imdb_id: resolved.imdbId,
-        tmdb_id: resolved.tmdbId,
         type: 'movie',
         watched_at: formatIsoDate(m.watchedAt) || 'unknown',
         rating: scaleRating(m.rating),
@@ -76,7 +74,6 @@ async function main() {
       const resolved = await resolver.resolve(m.internalId, m.title, m.year, false, m.imdb);
       csvRows.push({
         imdb_id: resolved.imdbId,
-        tmdb_id: resolved.tmdbId,
         type: 'movie',
         watchlisted_at: formatIsoDate(m.watchlistedAt) || 'unknown',
         title: m.title
@@ -94,22 +91,23 @@ async function main() {
         for (const season of s.seasons) {
           for (const ep of season.episodes) {
             if (ep.seen) {
+              let epImdbId: string | undefined;
               let epTmdbId: number | undefined;
               if (resolved.tmdbId) {
-                const epResolvedId = await resolver.resolveEpisodeTmdbId(
+                const epResolved = await resolver.resolveEpisodeIds(
                   s.internalId,
                   resolved.tmdbId,
                   season.number,
                   ep.number
                 );
-                if (epResolvedId) {
-                  epTmdbId = epResolvedId;
+                if (epResolved) {
+                  epImdbId = epResolved.imdbId;
+                  epTmdbId = epResolved.tmdbId;
                 }
               }
 
               episodeRowsForShow.push({
-                imdb_id: epTmdbId ? undefined : resolved.imdbId,
-                tmdb_id: epTmdbId || resolved.tmdbId,
+                imdb_id: epImdbId,
                 type: 'episode',
                 season: season.number,
                 episode: ep.number,
@@ -129,7 +127,6 @@ async function main() {
         // If there are no watched episodes, output a show row representing the watch event/rating
         csvRows.push({
           imdb_id: resolved.imdbId,
-          tmdb_id: resolved.tmdbId,
           type: 'show',
           watched_at: formatIsoDate(s.watchedAt) || 'unknown',
           rating: scaleRating(s.rating),
@@ -146,7 +143,6 @@ async function main() {
       const resolved = await resolver.resolve(s.internalId, s.title, s.year, true, s.imdb);
       csvRows.push({
         imdb_id: resolved.imdbId,
-        tmdb_id: resolved.tmdbId,
         type: 'show',
         watchlisted_at: formatIsoDate(s.watchlistedAt) || 'unknown',
         title: s.title

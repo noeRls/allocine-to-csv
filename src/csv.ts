@@ -2,7 +2,6 @@ import fs from 'fs';
 
 export interface CsvRow {
   imdb_id?: string;
-  tmdb_id?: number;
   type: 'movie' | 'show' | 'season' | 'episode';
   watched_at?: string;
   watchlisted_at?: string;
@@ -28,7 +27,6 @@ export class CsvWriter {
   public static write(rows: CsvRow[], outputPath: string): void {
     const headers = [
       'imdb_id',
-      'tmdb_id',
       'type',
       'watched_at',
       'watchlisted_at',
@@ -45,7 +43,6 @@ export class CsvWriter {
     for (const row of rows) {
       const line = [
         this.escapeCsvField(row.imdb_id),
-        this.escapeCsvField(row.tmdb_id),
         this.escapeCsvField(row.type),
         this.escapeCsvField(row.watched_at),
         this.escapeCsvField(row.watchlisted_at),

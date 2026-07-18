@@ -1,10 +1,15 @@
 import fs from 'fs';
 import path from 'path';
 
+interface EpisodeEntry {
+  imdbId?: string;
+  tmdbId?: number;
+}
+
 interface CacheEntry {
   imdbId?: string;
   tmdbId?: number;
-  episodes?: Record<string, number>;
+  episodes?: Record<string, EpisodeEntry>;
 }
 
 export class IdResolver {
@@ -37,25 +42,45 @@ export class IdResolver {
   private async fetchTMDB(endpoint: string): Promise<any> {
     if (!this.tmdbToken) return null;
     const url = `https://api.themoviedb.org/3${endpoint}`;
-    
-    try {
-      const res = await fetch(url, {
-        headers: {
-          'Authorization': `Bearer ${this.tmdbToken}`,
-          'Accept': 'application/json'
+
+    let attempt = 0;
+    let delay = 50; // start at 50ms
+
+    while (attempt < 10) {
+      try {
+        const res = await fetch(url, {
+          headers: {
+            'Authorization': `Bearer ${this.tmdbToken}`,
+            'Accept': 'application/json'
+          }
+        });
+
+        if (res.ok) {
+          return await res.json();
         }
-      });
-      if (!res.ok) {
-        if (res.status !== 404) {
-          console.error(`  TMDB API error ${res.status} on ${endpoint}`);
+
+        if (res.status === 429 || res.status >= 500) {
+          attempt++;
+          console.warn(`  TMDB API status ${res.status} on ${endpoint}. Retrying in ${delay}ms... (attempt ${attempt})`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay = Math.min(delay * 2, 30000); // Exponential backoff up to 30s max
+          continue;
         }
-        return null;
+
+        if (res.status === 404) {
+          return null; // Not found, don't retry
+        }
+
+        throw new Error(`TMDB API request failed with status ${res.status} on ${endpoint}`);
+      } catch (err) {
+        attempt++;
+        console.error(`  TMDB fetch exception on ${endpoint} (attempt ${attempt}):`, err);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 30000);
       }
-      return await res.json();
-    } catch (err) {
-      console.error(`  TMDB fetch exception on ${endpoint}:`, err);
-      return null;
     }
+
+    throw new Error(`TMDB API request failed after ${attempt} attempts on ${endpoint}`);
   }
 
   /**
@@ -179,14 +204,14 @@ export class IdResolver {
   }
 
   /**
-   * Resolves the TMDB ID of a specific episode for a show.
+   * Resolves the IMDb ID and TMDB ID of a specific episode for a show.
    */
-  public async resolveEpisodeTmdbId(
+  public async resolveEpisodeIds(
     showAllocineId: number,
     showTmdbId: number,
     seasonNumber: number,
     episodeNumber: number
-  ): Promise<number | null> {
+  ): Promise<EpisodeEntry | null> {
     const entry = this.cache[showAllocineId];
     if (!entry) return null;
 
@@ -201,16 +226,24 @@ export class IdResolver {
 
     if (!this.tmdbToken) return null;
 
+    // 1. Fetch TMDB season details first to get the episode's TMDB ID
     console.log(`  Resolving TMDB ID for Season ${seasonNumber} of TMDB Show ${showTmdbId}...`);
     const seasonRes = await this.fetchTMDB(`/tv/${showTmdbId}/season/${seasonNumber}`);
     if (seasonRes?.episodes) {
-      for (const ep of seasonRes.episodes) {
-        if (ep.id && ep.episode_number !== undefined) {
-          entry.episodes[`${seasonNumber}_${ep.episode_number}`] = ep.id;
-        }
+      // Find the specific episode in the list
+      const targetEp = seasonRes.episodes.find((e: any) => e.episode_number === episodeNumber);
+      if (targetEp && targetEp.id) {
+        // 2. Fetch the external IDs of this episode to get its IMDb ID
+        console.log(`  Resolving IMDb ID for Season ${seasonNumber} Episode ${episodeNumber} (TMDB ID ${targetEp.id})...`);
+        const extRes = await this.fetchTMDB(`/tv/${showTmdbId}/season/${seasonNumber}/episode/${episodeNumber}/external_ids`);
+        const epEntry: EpisodeEntry = {
+          tmdbId: targetEp.id,
+          imdbId: extRes?.imdb_id || undefined
+        };
+        entry.episodes[key] = epEntry;
+        this.saveCache();
+        return epEntry;
       }
-      this.saveCache();
-      return entry.episodes[key] || null;
     }
 
     return null;
